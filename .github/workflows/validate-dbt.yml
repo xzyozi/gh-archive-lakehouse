@@ -65,7 +65,8 @@ jobs:
         shell: bash
         env:
           DBT_PROFILES_DIR: ${{ runner.temp }}/dbt-profiles
-        run: dbt parse --project-dir dbt --no-partial-parse --vars '{run_date: "2026-11-03", lookback_days: 3}'
+        run: |
+          dbt parse --project-dir dbt --no-partial-parse --vars '{run_date: "2026-11-03", lookback_days: 3}'
 
       - name: dbt ls (same command as Cosmos DBT_LS rendering)
         shell: bash
