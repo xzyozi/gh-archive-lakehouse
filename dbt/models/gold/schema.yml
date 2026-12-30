@@ -53,14 +53,58 @@ models:
                 - Silent Utility
                 - Niche / Emerging
       - name: is_suspicious_star_surge
-        description: "スパム・Bot工作疑いフラグ"
+        description: "スパム・Bot工作疑いフラグ (母集団内は daily_issues >= 1 のみ残存。足切り前は mart_oss_anomalies を参照)"
         tests:
           - not_null
       - name: is_bot_generated_prs
-        description: "テスト自動化ボット疑いフラグ"
+        description: "テスト自動化ボット疑いフラグ (母集団スクリーニングにより本マートでは常に false。足切り前は mart_oss_anomalies を参照)"
         tests:
           - not_null
       - name: is_newborn_buzz
         description: "開設即日(7日以内)急上昇フラグ"
+        tests:
+          - not_null
+
+  - name: mart_oss_anomalies
+    description: "足切り前リポジトリで評価した異常値候補ゴールドマート (DS-001 2.6⑤)"
+    columns:
+      - name: target_date
+        description: "集計対象日 (パーティションキー)"
+        tests:
+          - not_null
+      - name: repo_name
+        description: "リポジトリフルネーム"
+        tests:
+          - not_null
+      - name: primary_language
+        description: "主要言語"
+      - name: repo_age_days
+        description: "開設からの経過日数"
+      - name: daily_stars
+        description: "当日の新規Star数"
+        tests:
+          - not_null
+      - name: daily_forks
+        description: "当日の新規Fork数"
+        tests:
+          - not_null
+      - name: daily_issues
+        description: "当日のIssue数"
+        tests:
+          - not_null
+      - name: daily_prs
+        description: "当日のPR数"
+        tests:
+          - not_null
+      - name: is_suspicious_star_surge
+        description: "スパム・Bot工作疑いフラグ (足切り前評価)"
+        tests:
+          - not_null
+      - name: is_bot_generated_prs
+        description: "テスト自動化ボット疑いフラグ (足切り前評価)"
+        tests:
+          - not_null
+      - name: is_newborn_buzz
+        description: "開設即日(7日以内)急上昇フラグ (足切り前評価)"
         tests:
           - not_null

@@ -27,6 +27,7 @@ def test_dbt_files_exist() -> None:
         "models/silver/dim_repositories.sql",
         "models/gold/schema.yml",
         "models/gold/mart_oss_quadrant.sql",
+        "models/gold/mart_oss_anomalies.sql",
     ]
     for rel_path in required_files:
         assert (DBT_DIR / rel_path).is_file(), f"Missing dbt file: {rel_path}"
@@ -105,6 +106,7 @@ def test_incremental_window_is_configurable_and_idempotent() -> None:
         "models/silver/fct_github_events.sql",
         "models/silver/dim_repositories.sql",
         "models/gold/mart_oss_quadrant.sql",
+        "models/gold/mart_oss_anomalies.sql",
     ):
         sql = (DBT_DIR / rel).read_text(encoding="utf-8")
         assert "incremental_window('event_date')" in sql, rel
@@ -191,3 +193,19 @@ def test_mart_oss_quadrant_chaoss_calculations() -> None:
     assert "primary_language" in sql
     assert "topics_display" in sql
     assert "repo_age_days" in sql
+
+
+def test_mart_oss_anomalies_pre_screening_contract() -> None:
+    """DS-001 2.6⑤ / Issue #51: 足切り前評価の異常値候補マートに足切りフィルタが無いこと。"""
+    sql = (DBT_DIR / "models/gold/mart_oss_anomalies.sql").read_text(encoding="utf-8")
+
+    # 母集団スクリーニング条件を含まないこと (is_bot_generated_prs 等を落とさない)
+    assert "daily_stars >= 3" not in sql
+    assert "(daily_forks + daily_issues + daily_prs) >= 1" not in sql
+
+    # 3つの異常値フラグを評価し、いずれかが真の行を抽出すること
+    assert "is_suspicious_star_surge" in sql
+    assert "is_bot_generated_prs" in sql
+    assert "is_newborn_buzz" in sql
+    assert "where is_suspicious_star_surge" in sql.lower()
+    assert '"field": "target_date"' in sql
