@@ -175,7 +175,7 @@ def extract_target_events(
             try:
                 event = json.loads(line.decode("utf-8"))
             except (json.JSONDecodeError, UnicodeDecodeError) as err:
-                logger.debug("Skipping malformed JSON line: %s", err)
+                logger.warning("Skipping malformed JSON line: %s", err)
                 continue
 
             if isinstance(event, dict) and is_target_event(event):
@@ -196,8 +196,8 @@ def extract_target_events(
             event = json.loads(buffer.strip().decode("utf-8"))
             if isinstance(event, dict) and is_target_event(event):
                 yield event
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            pass
+        except (json.JSONDecodeError, UnicodeDecodeError) as err:
+            logger.warning("Skipping malformed trailing JSON line: %s", err)
 
 
 def stream_gh_archive_hour(

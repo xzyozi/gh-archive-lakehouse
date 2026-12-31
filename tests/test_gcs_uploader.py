@@ -189,6 +189,30 @@ class TestGCSUploader(unittest.TestCase):
         self.assertEqual(summary.skipped_events, 6)  # 3 invalid events * 2 hours
         self.assertEqual(summary.status, "SUCCESS")
 
+    @patch("octopulse.ingestion.gcs_uploader.extract_target_events")
+    @patch("octopulse.ingestion.gcs_uploader.fetch_hourly_stream")
+    def test_events_with_mismatched_event_date_are_skipped(self, mock_fetch, mock_extract):
+        """Issue #58: 対象外日付のイベント混入時はパーティションロード保護のためスキップされる。"""
+        mock_fetch.return_value = [b"chunk"]
+        mock_extract.return_value = [
+            make_event("1", created_at="2026-11-01T10:00:00Z"),
+            make_event("2", created_at="2026-10-31T23:59:59Z"),
+        ]
+
+        buffer = io.StringIO()
+        summary = run_daily_ingestion_to_writer(
+            target_date=datetime.date(2026, 11, 1),
+            writer=buffer,
+            destination_uri="gs://b/raw/x.jsonl",
+            hours=[0],
+        )
+
+        ids = [json.loads(line)["id"] for line in buffer.getvalue().splitlines() if line]
+        self.assertEqual(ids, ["1"])
+        self.assertEqual(summary.total_events_extracted, 1)
+        self.assertEqual(summary.skipped_events, 1)
+        self.assertEqual(summary.status, "SUCCESS")
+
     def test_project_event_drops_heavy_payload(self):
         """Only the fields used downstream are kept (DS-001 2.2)."""
         raw = make_event(
