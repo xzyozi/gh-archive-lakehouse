@@ -137,9 +137,65 @@ def test_http_401_logs_expiry_hint_and_never_leaks_token(caplog: pytest.LogCaptu
         client.fetch_repositories(["octocat/Hello-World"])
 
     assert "401" in str(exc_info.value)
+    assert exc_info.value.retryable is False
     assert secret_token not in str(exc_info.value)
     assert secret_token not in caplog.text
     assert "expired" in caplog.text.lower()
+
+
+def test_http_403_distinguishes_rate_limit_from_permission_error(caplog: pytest.LogCaptureFixture) -> None:
+    """Issue #60: HTTP 403 はヘッダで一時的レート制限と恒久的な権限エラーを区別する。"""
+    secret_token = "github_pat_FORBIDDEN_SECRET"
+    attempts_perm = 0
+
+    def fake_urlopen_perm(request: Any, timeout: int = 30) -> Any:
+        nonlocal attempts_perm
+        attempts_perm += 1
+        raise urllib.error.HTTPError(
+            url=request.full_url,
+            code=403,
+            msg="Forbidden",
+            hdrs={"X-RateLimit-Remaining": "4999"},  # type: ignore[arg-type]
+            fp=None,
+        )
+
+    client_perm = GitHubGraphQLClient(
+        secret_token,
+        max_retries=2,
+        urlopen_fn=fake_urlopen_perm,
+        sleep_fn=lambda _: None,
+    )
+    with pytest.raises(EnrichmentFatalError) as exc_info:
+        client_perm.fetch_repositories(["octocat/Hello-World"])
+    assert attempts_perm == 1
+    assert exc_info.value.retryable is False
+    assert secret_token not in str(exc_info.value)
+    assert secret_token not in caplog.text
+
+    attempts_rl = 0
+
+    def fake_urlopen_rl(request: Any, timeout: int = 30) -> Any:
+        nonlocal attempts_rl
+        attempts_rl += 1
+        raise urllib.error.HTTPError(
+            url=request.full_url,
+            code=403,
+            msg="Forbidden",
+            hdrs={"X-RateLimit-Remaining": "0"},  # type: ignore[arg-type]
+            fp=None,
+        )
+
+    client_rl = GitHubGraphQLClient(
+        secret_token,
+        max_retries=1,
+        initial_backoff_seconds=0.1,
+        urlopen_fn=fake_urlopen_rl,
+        sleep_fn=lambda _: None,
+    )
+    with pytest.raises(EnrichmentFatalError) as exc_info_rl:
+        client_rl.fetch_repositories(["octocat/Hello-World"])
+    assert attempts_rl == 2
+    assert exc_info_rl.value.retryable is True
 
 
 def test_5xx_retries_with_exponential_backoff_then_fails() -> None:

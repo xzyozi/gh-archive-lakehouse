@@ -36,6 +36,10 @@ class EnrichmentConfigError(RuntimeError):
 class EnrichmentFatalError(RuntimeError):
     """Raised on unrecoverable enrichment errors (auth, rate limit, 5xx)."""
 
+    def __init__(self, message: str, *, retryable: bool = True) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
 
 @dataclass(frozen=True)
 class RateLimitInfo:
@@ -243,9 +247,24 @@ class GitHubGraphQLClient:
                         "GITHUB_TOKEN may be expired or invalid."
                     )
                     raise EnrichmentFatalError(
-                        "GitHub GraphQL API authentication failed (HTTP 401): token may be expired or invalid."
+                        "GitHub GraphQL API authentication failed (HTTP 401): token may be expired or invalid.",
+                        retryable=False,
                     ) from None
-                if status in (403, 429) or status >= 500:
+                is_rate_limit_403 = False
+                if status == 403 and exc.headers is not None:
+                    remaining_hdr = exc.headers.get("X-RateLimit-Remaining")
+                    retry_after_hdr = exc.headers.get("Retry-After")
+                    is_rate_limit_403 = remaining_hdr == "0" or retry_after_hdr is not None
+                if status == 403 and not is_rate_limit_403:
+                    logger.error(
+                        "GitHub GraphQL API returned HTTP 403 (Forbidden) without rate-limit headers. "
+                        "Check token permissions/scopes."
+                    )
+                    raise EnrichmentFatalError(
+                        "GitHub GraphQL API permission denied (HTTP 403): check GITHUB_TOKEN permissions.",
+                        retryable=False,
+                    ) from None
+                if (status == 403 and is_rate_limit_403) or status == 429 or status >= 500:
                     if attempt < self._max_retries:
                         delay = self._initial_backoff_seconds * (2**attempt)
                         logger.warning(
@@ -261,7 +280,8 @@ class GitHubGraphQLClient:
                         f"GitHub GraphQL API failed with HTTP {status} after {self._max_retries + 1} attempts."
                     ) from None
                 raise EnrichmentFatalError(
-                    f"GitHub GraphQL API failed with non-retryable HTTP {status}."
+                    f"GitHub GraphQL API failed with non-retryable HTTP {status}.",
+                    retryable=False,
                 ) from None
             except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
                 if attempt < self._max_retries:
