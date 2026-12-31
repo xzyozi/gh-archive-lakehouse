@@ -123,11 +123,13 @@ def test_stg_github_events_model() -> None:
 
 
 def test_fct_github_events_model() -> None:
-    """DS-001 2.4①: fct_github_events が90日保持と event_date パーティションを持つこと。"""
+    """DS-001 2.4① / Issue #59: fct_github_events が90日保持・insert_overwrite・重複排除を持つこと。"""
     sql = (DBT_DIR / "models/silver/fct_github_events.sql").read_text(encoding="utf-8")
     assert "partition_expiration_days=90" in sql or "partition_expiration_days: 90" in sql
+    assert "incremental_strategy='insert_overwrite'" in sql
     assert '"granularity": "day"' in sql
     assert "json_value(payload.action)" in sql.lower()
+    assert re.search(r"qualify\s+row_number\(\)\s+over\s*\(\s*partition\s+by\s+event_id", sql, re.IGNORECASE)
 
 
 def test_dim_repositories_incremental_repo_age() -> None:
@@ -186,8 +188,22 @@ def test_mart_oss_quadrant_chaoss_calculations() -> None:
     assert "is_bot_generated_prs" in sql
     assert "is_newborn_buzz" in sql
 
-    # 7. 論点④遵守: target_date パーティションと追加3列
+    # 7. 論点④遵守: target_date パーティションと追加3列 / Issue #59: insert_overwrite
     assert '"field": "target_date"' in sql
+    assert "incremental_strategy='insert_overwrite'" in sql
     assert "primary_language" in sql
     assert "topics_display" in sql
     assert "repo_age_days" in sql
+
+
+def test_mart_oss_quadrant_singular_tests_exist() -> None:
+    """Issue #59: 複合一意性およびパーセンタイル値域のカスタムテストが存在すること。"""
+    unique_test = (DBT_DIR / "tests/assert_mart_oss_quadrant_unique_key.sql").read_text(encoding="utf-8")
+    assert "group by target_date, repo_name" in unique_test.lower()
+    assert "having count(*) > 1" in unique_test.lower()
+
+    range_test = (DBT_DIR / "tests/assert_mart_oss_quadrant_percentiles_in_range.sql").read_text(encoding="utf-8")
+    assert "attention_velocity < 0.0" in range_test
+    assert "attention_velocity > 1.0" in range_test
+    assert "engagement_depth < 0.0" in range_test
+    assert "engagement_depth > 1.0" in range_test
