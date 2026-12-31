@@ -38,9 +38,10 @@
     filterNewborn: document.getElementById("filterNewborn"),
     filterSegment: document.getElementById("filterSegment"),
     resetBtn: document.getElementById("resetBtn"),
-    kpiAttention: document.getElementById("kpiAttention"),
+    kpiStars: document.getElementById("kpiStars"),
     kpiTotal: document.getElementById("kpiTotal"),
-    kpiNewborn: document.getElementById("kpiNewborn"),
+    kpiHyper: document.getElementById("kpiHyper"),
+    kpiNewbornSub: document.getElementById("kpiNewbornSub"),
     kpiEnrichRate: document.getElementById("kpiEnrichRate"),
     tableBody: document.getElementById("tableBody"),
     tableCount: document.getElementById("tableCount"),
@@ -158,20 +159,22 @@
   function renderKpis() {
     const rows = state.filtered;
     const total = rows.length;
-    const sumAttention = rows.reduce((acc, r) => acc + Number(r.attention_velocity || 0), 0);
+    const sumStars = rows.reduce((acc, r) => acc + Number(r.daily_stars || 0), 0);
+    const hyperCount = rows.filter((r) => r.quadrant_segment === "Hyper-Growth").length;
     const newbornCount = rows.filter((r) => r.is_newborn_buzz).length;
     const enrichedCount = rows.filter((r) => r.primary_language !== null && r.primary_language !== "").length;
     const enrichRate = total > 0 ? (enrichedCount / total) * 100 : 0;
 
-    el.kpiAttention.textContent = formatNumber(sumAttention, 2);
+    el.kpiStars.textContent = formatNumber(sumStars);
     el.kpiTotal.textContent = formatNumber(total);
-    el.kpiNewborn.textContent = formatNumber(newbornCount);
+    el.kpiHyper.textContent = formatNumber(hyperCount);
+    el.kpiNewbornSub.textContent = `is_newborn_buzz = true: ${formatNumber(newbornCount)} 件`;
     el.kpiEnrichRate.textContent = total > 0 ? `${enrichRate.toFixed(1)}%` : "-";
   }
 
   function renderBubbleChart() {
     const ctx = document.getElementById("bubbleChart");
-    const maxStars = Math.max(1, ...state.filtered.map((r) => Number(r.daily_stars || 0)));
+    const maxStars = state.filtered.reduce((max, r) => Math.max(max, Number(r.daily_stars || 0)), 1);
 
     const datasets = SEGMENT_ORDER.map((seg) => {
       const colors = SEGMENT_COLORS[seg];
@@ -209,14 +212,14 @@
         scales: {
           x: {
             title: { display: true, text: "attention_velocity", color: "#9aa3b2" },
-            min: 0.5,
+            min: -0.02,
             max: 1.02,
             ticks: { color: "#9aa3b2" },
             grid: { color: "rgba(154, 163, 178, 0.12)" },
           },
           y: {
             title: { display: true, text: "engagement_depth", color: "#9aa3b2" },
-            min: 0,
+            min: -0.02,
             max: 1.05,
             ticks: { color: "#9aa3b2" },
             grid: { color: "rgba(154, 163, 178, 0.12)" },
@@ -246,29 +249,44 @@
 
   function renderBarChart() {
     const ctx = document.getElementById("barChart");
-    const totals = new Map();
+    const stats = new Map();
 
     for (const r of state.filtered) {
       const key = r.primary_language ? r.primary_language : "(null)";
-      totals.set(key, (totals.get(key) || 0) + Number(r.engagement_depth || 0));
+      const entry = stats.get(key) || { sumEng: 0, sumStars: 0, count: 0 };
+      entry.sumEng += Number(r.engagement_depth || 0);
+      entry.sumStars += Number(r.daily_stars || 0);
+      entry.count += 1;
+      stats.set(key, entry);
     }
 
-    const sorted = Array.from(totals.entries()).sort((a, b) => b[1] - a[1]);
+    const sorted = Array.from(stats.entries()).sort((a, b) => b[1].count - a[1].count);
     const top = sorted.slice(0, 8);
     const rest = sorted.slice(8);
     if (rest.length > 0) {
-      const restSum = rest.reduce((acc, [, v]) => acc + v, 0);
-      top.push(["その他", restSum]);
+      const restEntry = rest.reduce(
+        (acc, [, v]) => ({
+          sumEng: acc.sumEng + v.sumEng,
+          sumStars: acc.sumStars + v.sumStars,
+          count: acc.count + v.count,
+        }),
+        { sumEng: 0, sumStars: 0, count: 0 }
+      );
+      top.push(["その他", restEntry]);
     }
 
+    top.sort((a, b) => b[1].sumEng / b[1].count - a[1].sumEng / a[1].count);
+
     const labels = top.map(([k]) => k);
-    const values = top.map(([, v]) => Number(v.toFixed(2)));
+    const values = top.map(([, v]) => Number((v.sumEng / v.count).toFixed(3)));
+    const meta = top.map(([, v]) => v);
     const bgColors = labels.map((l) => (l === "その他" ? "rgba(148, 163, 184, 0.55)" : "rgba(76, 139, 245, 0.85)"));
 
     if (state.barChart) {
       state.barChart.data.labels = labels;
       state.barChart.data.datasets[0].data = values;
       state.barChart.data.datasets[0].backgroundColor = bgColors;
+      state.barChart.data.datasets[0].meta = meta;
       state.barChart.update();
       return;
     }
@@ -279,8 +297,9 @@
         labels,
         datasets: [
           {
-            label: "engagement_depth (合計)",
+            label: "engagement_depth (平均)",
             data: values,
+            meta,
             backgroundColor: bgColors,
             borderRadius: 4,
           },
@@ -293,6 +312,7 @@
         scales: {
           x: {
             beginAtZero: true,
+            max: 1.0,
             ticks: { color: "#9aa3b2" },
             grid: { color: "rgba(154, 163, 178, 0.12)" },
           },
@@ -305,6 +325,15 @@
           legend: {
             position: "top",
             labels: { color: "#e6e9ef", boxWidth: 12 },
+          },
+          tooltip: {
+            callbacks: {
+              label(context) {
+                const entry = context.dataset.meta?.[context.dataIndex];
+                if (!entry) return `${context.formattedValue}`;
+                return `平均: ${context.formattedValue} | 件数: ${entry.count} | Stars: ${formatNumber(entry.sumStars)}`;
+              },
+            },
           },
         },
       },

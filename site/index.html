@@ -5,7 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OctoPulse — OSS Quadrant Static Report</title>
   <link rel="stylesheet" href="./styles.css" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script
+    src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
+    integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC"
+    crossorigin="anonymous"
+    defer
+  ></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -49,9 +54,9 @@
 
     <section class="kpi-grid" aria-label="KPI summary">
       <article class="card">
-        <div class="kpi-label">attention_velocity (合計)</div>
-        <div id="kpiAttention" class="kpi-value">-</div>
-        <div class="kpi-sub">フィルタ対象リポジトリ合計</div>
+        <div class="kpi-label">Total Daily Stars</div>
+        <div id="kpiStars" class="kpi-value">-</div>
+        <div class="kpi-sub">フィルタ対象の daily_stars 合計</div>
       </article>
       <article class="card">
         <div class="kpi-label">Record Count</div>
@@ -59,9 +64,9 @@
         <div class="kpi-sub">表示対象リポジトリ件数</div>
       </article>
       <article class="card">
-        <div class="kpi-label">Newborn Buzz Count</div>
-        <div id="kpiNewborn" class="kpi-value">-</div>
-        <div class="kpi-sub">is_newborn_buzz = true 件数</div>
+        <div class="kpi-label">Hyper-Growth Count</div>
+        <div id="kpiHyper" class="kpi-value">-</div>
+        <div id="kpiNewbornSub" class="kpi-sub">is_newborn_buzz: -</div>
       </article>
       <article class="card">
         <div class="kpi-label">言語補完率</div>
@@ -82,8 +87,8 @@
       </article>
       <article class="card">
         <div class="card-header">
-          <h2>言語別 engagement_depth</h2>
-          <span class="card-hint">上位8言語 + その他</span>
+          <h2>言語別 engagement_depth (平均)</h2>
+          <span class="card-hint">上位8言語 + その他（0.00〜1.00）</span>
         </div>
         <div class="chart-wrap">
           <canvas id="barChart"></canvas>
