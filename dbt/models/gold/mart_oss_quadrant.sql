@@ -1,7 +1,7 @@
 {{
     config(
         materialized='incremental',
-        unique_key=['target_date', 'repo_name'],
+        incremental_strategy='insert_overwrite',
         partition_by={
             "field": "target_date",
             "data_type": "date",
@@ -52,6 +52,9 @@ enriched_with_dim as (
         a.daily_issues,
         a.daily_prs,
         -- 異常値検知フラグ (DS-001 2.6⑤: 足切り前集計で評価)
+        -- NOTE: 後続の母集団スクリーニング (daily_stars >= 3 かつ activity >= 1) により、
+        -- 本マート内では is_bot_generated_prs は常に FALSE、daily_issues = 0 の急増も除外される。
+        -- 足切り前の異常値候補は mart_oss_anomalies を参照すること。
         (a.daily_stars >= 10 and (a.daily_forks + a.daily_prs) = 0) as is_suspicious_star_surge,
         (a.daily_prs >= 50 and a.daily_stars = 0) as is_bot_generated_prs,
         (d.repo_created_at is not null

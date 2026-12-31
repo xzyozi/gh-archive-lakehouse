@@ -127,12 +127,25 @@ def _collect_hour_lines(target_date: datetime.date, hour: int) -> tuple[list[str
             byte_stream = fetch_hourly_stream(target_date, hour)
             lines: list[str] = []
             skipped = 0
+            date_mismatched = 0
+            expected_date = target_date.isoformat()
             for event in extract_target_events(byte_stream):
                 row = project_event(event)
                 if row is None:
                     skipped += 1
                     continue
+                if row["event_date"] != expected_date:
+                    skipped += 1
+                    date_mismatched += 1
+                    continue
                 lines.append(json.dumps(row, ensure_ascii=False) + "\n")
+            if date_mismatched:
+                logger.warning(
+                    "  Hour %02d: Skipped %d events with event_date != %s to protect partition load",
+                    hour,
+                    date_mismatched,
+                    expected_date,
+                )
             return lines, skipped
         except urllib.error.HTTPError as exc:
             if exc.code == 404:

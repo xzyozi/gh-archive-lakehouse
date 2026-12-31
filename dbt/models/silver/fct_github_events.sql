@@ -1,7 +1,7 @@
 {{
     config(
         materialized='incremental',
-        unique_key='event_id',
+        incremental_strategy='insert_overwrite',
         partition_by={
             "field": "event_date",
             "data_type": "date",
@@ -26,3 +26,5 @@ from {{ ref('stg_github_events') }}
 {% if is_incremental() %}
 where {{ incremental_window('event_date') }}
 {% endif %}
+
+qualify row_number() over (partition by event_id order by event_at) = 1

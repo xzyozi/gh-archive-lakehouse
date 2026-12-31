@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OctoPulse — OSS Quadrant Static Report</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script
+    src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
+    integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC"
+    crossorigin="anonymous"
+    defer
+  ></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div>
+        <h1>OctoPulse — OSS Quadrant Report</h1>
+        <p class="subtitle">CHAOSS 2軸モデル（Attention Velocity × Engagement Depth）静的スナップショット</p>
+      </div>
+      <div class="header-meta">
+        <span id="dataBadge" class="badge badge-sample">Sample Snapshot</span>
+        <span id="updatedAt" class="meta-text">Loading…</span>
+      </div>
+    </header>
+
+    <div id="errorBanner" class="error-banner" hidden></div>
+
+    <section class="filters" aria-label="Filters">
+      <div class="filter-item">
+        <label for="filterDate">target_date</label>
+        <select id="filterDate"></select>
+      </div>
+      <div class="filter-item">
+        <label for="filterLang">primary_language</label>
+        <select id="filterLang"></select>
+      </div>
+      <div class="filter-item">
+        <label for="filterNewborn">is_newborn_buzz</label>
+        <select id="filterNewborn">
+          <option value="all">すべて</option>
+          <option value="true">true</option>
+          <option value="false">false</option>
+        </select>
+      </div>
+      <div class="filter-item">
+        <label for="filterSegment">quadrant_segment</label>
+        <select id="filterSegment"></select>
+      </div>
+      <button id="resetBtn" class="btn" type="button">リセット</button>
+    </section>
+
+    <section class="kpi-grid" aria-label="KPI summary">
+      <article class="card">
+        <div class="kpi-label">Total Daily Stars</div>
+        <div id="kpiStars" class="kpi-value">-</div>
+        <div class="kpi-sub">フィルタ対象の daily_stars 合計</div>
+      </article>
+      <article class="card">
+        <div class="kpi-label">Record Count</div>
+        <div id="kpiTotal" class="kpi-value">-</div>
+        <div class="kpi-sub">表示対象リポジトリ件数</div>
+      </article>
+      <article class="card">
+        <div class="kpi-label">Hyper-Growth Count</div>
+        <div id="kpiHyper" class="kpi-value">-</div>
+        <div id="kpiNewbornSub" class="kpi-sub">is_newborn_buzz: -</div>
+      </article>
+      <article class="card">
+        <div class="kpi-label">言語補完率</div>
+        <div id="kpiEnrichRate" class="kpi-value">-</div>
+        <div class="kpi-sub">primary_language IS NOT NULL</div>
+      </article>
+    </section>
+
+    <section class="charts-grid">
+      <article class="card">
+        <div class="card-header">
+          <h2>4象限バブルチャート</h2>
+          <span class="card-hint">X: attention_velocity / Y: engagement_depth / 境界: 0.80 / サイズ: daily_stars</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="bubbleChart"></canvas>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card-header">
+          <h2>言語別 engagement_depth (平均)</h2>
+          <span class="card-hint">上位8言語 + その他（0.00〜1.00）</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="barChart"></canvas>
+        </div>
+      </article>
+    </section>
+
+    <section class="card table-card">
+      <div class="card-header">
+        <h2>リポジトリランキング</h2>
+        <span id="tableCount" class="card-hint"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th class="sortable" data-sort="repo_name">repo_name</th>
+              <th class="sortable" data-sort="quadrant_segment">quadrant_segment</th>
+              <th class="sortable" data-sort="primary_language">primary_language</th>
+              <th>topics_display</th>
+              <th class="sortable" data-sort="is_newborn_buzz">is_newborn_buzz</th>
+              <th class="sortable num" data-sort="daily_stars">daily_stars</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <span id="pageInfo">-</span>
+        <button id="prevPage" class="btn" type="button">前へ</button>
+        <button id="nextPage" class="btn" type="button">次へ</button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      Powered by <a href="https://github.com/xzyozi/gh-archive-lakehouse" target="_blank" rel="noopener noreferrer">gh-archive-lakehouse</a> — Static snapshot rendered with Chart.js (no live BigQuery connection).
+    </footer>
+  </div>
+</body>
+</html>
