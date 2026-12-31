@@ -1,7 +1,7 @@
 {{
     config(
         materialized='incremental',
-        unique_key=['target_date', 'repo_name'],
+        incremental_strategy='insert_overwrite',
         partition_by={
             "field": "target_date",
             "data_type": "date",
