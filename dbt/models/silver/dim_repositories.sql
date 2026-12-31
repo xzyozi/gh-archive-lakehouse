@@ -33,6 +33,8 @@ active_repos as (
 
 existing_records as (
     -- 既存テーブルから CreateEvent 由来の開設日時のみを引き継ぐ (インクリメンタル累積保持)
+    -- NOTE (Issue #52): {{ this }} を全件スキャンするため、長期運用でテーブルが肥大化した際は
+    -- maximum_bytes_billed (1GB) への接近を監視すること。
     {% if is_incremental() %}
     select
         repo_name,
@@ -48,6 +50,8 @@ existing_records as (
 
 repo_metadata as (
     -- Airflow Enrichment が更新する専用テーブル (DD-002 7)
+    -- NOTE (Issue #52): active_repos を駆動テーブルとしているため、incremental_window 内に
+    -- イベントがないリポジトリへの repo_metadata 更新は次回活動日まで反映されない（既知のトレードオフ）。
     select
         repo_name,
         primary_language,

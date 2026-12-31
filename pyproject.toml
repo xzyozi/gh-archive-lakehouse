@@ -16,6 +16,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Enrichment 実行環境用（単体テスト時はモックするため optional に分離）
+enrichment = [
+    "google-cloud-bigquery>=3.0.0",
+]
 # 開発・テスト環境専用のパッケージ（共通デファクトスタンダード）
 dev = [
     "pytest>=8.0.0",
