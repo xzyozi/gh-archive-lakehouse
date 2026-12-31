@@ -158,9 +158,12 @@ def test_enrichment_task_group_and_failure_isolation_contract() -> None:
     assert "repo_metadata_{{ ds_nodash }}.jsonl" in source
     assert "_bronze.stg_repo_metadata" in source
 
-    # MERGE: BigQueryInsertJobOperator + 1GB guardrail
+    # MERGE: BigQueryInsertJobOperator + SSOT build_merge_sql() + 1GB guardrail
     assert "BigQueryInsertJobOperator" in source
-    assert "_silver.repo_metadata" in source
+    assert "from octopulse.enrichment.pipeline import build_merge_sql" in source
+    assert "build_merge_sql(GCP_PROJECT_ID, DATASET_PREFIX)" in source
+    assert "render_repo_metadata_merge_sql" in source
+    assert "MERGE `" not in source
     assert '"maximumBytesBilled": "1073741824"' in source
 
     # DD-002 6.5: Enrichment が失敗しても Bronze 成功なら dbt を動かすゲート (ALL_DONE + load_bronze_task 確認)
