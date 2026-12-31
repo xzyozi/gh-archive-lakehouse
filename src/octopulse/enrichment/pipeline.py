@@ -81,6 +81,8 @@ LIMIT @limit
 
 def build_merge_sql(project_id: str, dataset_prefix: str) -> str:
     """Build SCD Type 1 MERGE statement from Bronze staging to Silver repo_metadata (DD-002 5)."""
+    if not project_id or not project_id.strip():
+        raise EnrichmentConfigError("GCP_PROJECT_ID is not set; cannot build MERGE SQL.")
     target_table = f"`{project_id}.{dataset_prefix}_silver.repo_metadata`"
     staging_table = f"`{project_id}.{dataset_prefix}_bronze.stg_repo_metadata`"
     return f"""

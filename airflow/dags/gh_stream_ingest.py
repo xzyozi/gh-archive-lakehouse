@@ -22,11 +22,17 @@ from cosmos import DbtTaskGroup, ExecutionConfig, ProfileConfig, ProjectConfig, 
 from cosmos.constants import ExecutionMode, InvocationMode, LoadMode, TestBehavior
 
 from airflow import DAG
+from octopulse.enrichment.pipeline import build_merge_sql
 
 # Default bucket, project, and dataset prefix from environment variables
 GCS_BUCKET_NAME = os.environ.get("GCS_BUCKET_NAME", "octopulse-lakehouse")
 GCP_PROJECT_ID = os.environ.get("GCP_PROJECT_ID", "")
 DATASET_PREFIX = os.environ.get("GCP_DATASET_PREFIX", "octopulse")
+
+
+def _render_merge_sql() -> str:
+    """Render the Silver repo_metadata MERGE SQL at execution time via SSOT helper."""
+    return build_merge_sql(GCP_PROJECT_ID, DATASET_PREFIX)
 
 # dbt (Cosmos) settings. Paths match airflow/docker-compose.yaml mounts and airflow/Dockerfile.
 DBT_PROJECT_DIR = Path(os.environ.get("DBT_PROJECT_DIR", "/opt/airflow/dbt"))
@@ -50,11 +56,10 @@ def execute_daily_ingestion(ds: str, **context: Any) -> dict[str, Any]:
     from octopulse.ingestion.gcs_uploader import run_daily_ingestion
 
     target_date = datetime.date.fromisoformat(ds)
-    bucket_name = os.environ.get("GCS_BUCKET_NAME", GCS_BUCKET_NAME)
 
     summary = run_daily_ingestion(
         target_date=target_date,
-        gcs_bucket_name=bucket_name,
+        gcs_bucket_name=GCS_BUCKET_NAME,
     )
 
     result = {
@@ -87,15 +92,12 @@ def execute_daily_enrichment(ds: str, **context: Any) -> dict[str, Any]:
     from octopulse.enrichment.pipeline import run_daily_enrichment
 
     target_date = datetime.date.fromisoformat(ds)
-    bucket_name = os.environ.get("GCS_BUCKET_NAME", GCS_BUCKET_NAME)
-    project_id = os.environ.get("GCP_PROJECT_ID", GCP_PROJECT_ID)
-    dataset_prefix = os.environ.get("GCP_DATASET_PREFIX", DATASET_PREFIX)
 
     summary = run_daily_enrichment(
         target_date=target_date,
-        gcs_bucket_name=bucket_name,
-        project_id=project_id,
-        dataset_prefix=dataset_prefix,
+        gcs_bucket_name=GCS_BUCKET_NAME,
+        project_id=GCP_PROJECT_ID,
+        dataset_prefix=DATASET_PREFIX,
     )
 
     return {
@@ -138,6 +140,7 @@ with DAG(
     catchup=False,
     max_active_runs=1,
     tags=["octopulse", "ingestion", "gh-archive", "gcs"],
+    user_defined_macros={"render_repo_metadata_merge_sql": _render_merge_sql},
 ) as dag:
     ingest_task = PythonOperator(
         task_id="stream_gh_archive_to_gcs",
@@ -188,25 +191,9 @@ with DAG(
             task_id="merge_repo_metadata",
             configuration={
                 "query": {
-                    "query": (
-                        f"MERGE `{GCP_PROJECT_ID}.{DATASET_PREFIX}_silver.repo_metadata` AS T "
-                        f"USING `{GCP_PROJECT_ID}.{DATASET_PREFIX}_bronze.stg_repo_metadata` AS S "
-                        "ON T.repo_name = S.repo_name "
-                        "WHEN MATCHED THEN UPDATE SET "
-                        "primary_language = S.primary_language, "
-                        "topics = S.topics, "
-                        "description = S.description, "
-                        "repo_created_at = S.repo_created_at, "
-                        "total_stars = S.total_stars, "
-                        "total_forks = S.total_forks, "
-                        "metadata_updated_at = S.metadata_updated_at "
-                        "WHEN NOT MATCHED THEN INSERT ("
-                        "repo_name, primary_language, topics, description, "
-                        "repo_created_at, total_stars, total_forks, metadata_updated_at"
-                        ") VALUES ("
-                        "S.repo_name, S.primary_language, S.topics, S.description, "
-                        "S.repo_created_at, S.total_stars, S.total_forks, S.metadata_updated_at)"
-                    ),
+                    # Rendered at execution time from pipeline.build_merge_sql() (SSOT)
+                    # so empty GCP_PROJECT_ID fails explicitly instead of generating invalid SQL.
+                    "query": "{{ render_repo_metadata_merge_sql() }}",
                     "useLegacySql": False,
                     "maximumBytesBilled": "1073741824",
                 }

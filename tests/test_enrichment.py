@@ -305,6 +305,11 @@ def test_candidate_query_and_merge_sql_contracts() -> None:
     assert "WHEN MATCHED THEN" in merge_sql
     assert "WHEN NOT MATCHED THEN" in merge_sql
 
+    with pytest.raises(EnrichmentConfigError):
+        build_merge_sql("", "octopulse")
+    with pytest.raises(EnrichmentConfigError):
+        build_merge_sql("   ", "octopulse")
+
 
 def test_upload_records_and_run_daily_enrichment_zero_disk() -> None:
     """DD-002 5 / NFR-003: メモリ上から GCS へ NDJSON を直接書き込み、パスとバイト数を返すこと。"""

@@ -5,6 +5,7 @@ Measures memory usage, event extraction counts, and top repos without local disk
 
 from __future__ import annotations
 
+import argparse
 from collections import Counter
 import datetime
 from pathlib import Path
@@ -18,18 +19,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from octopulse.ingestion.stream_engine import extract_target_events, fetch_hourly_stream
 
 
-def run_verification(target_date: datetime.date, hour: int, limit_events: int | None = None):
+def run_verification(target_date: datetime.date, hour: int, limit_events: int | None = None) -> None:
     print(f"=== Starting Ingestion Verification for {target_date} Hour {hour} ===")
 
     tracemalloc.start()
     start_time = time.time()
 
     byte_stream = fetch_hourly_stream(target_date, hour, chunk_size=65536)
-    event_counts = Counter()
-    star_by_repo = Counter()
-    fork_by_repo = Counter()
-    pr_by_repo = Counter()
-    issue_by_repo = Counter()
+    event_counts: Counter[str] = Counter()
+    star_by_repo: Counter[str] = Counter()
+    fork_by_repo: Counter[str] = Counter()
+    pr_by_repo: Counter[str] = Counter()
+    issue_by_repo: Counter[str] = Counter()
 
     total_extracted = 0
 
@@ -87,8 +88,35 @@ def run_verification(target_date: datetime.date, hour: int, limit_events: int | 
         print(f"  {rank:>2}. {repo:<45} : {count} PRs (Stars: {star_by_repo[repo]})")
 
 
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Verify GH Archive streaming ingestion for a specific UTC date and hour."
+    )
+    parser.add_argument(
+        "date",
+        nargs="?",
+        default="2024-01-01",
+        type=datetime.date.fromisoformat,
+        help="Target UTC date in YYYY-MM-DD format (default: 2024-01-01)",
+    )
+    parser.add_argument(
+        "hour",
+        nargs="?",
+        default=15,
+        type=int,
+        choices=range(24),
+        metavar="HOUR",
+        help="Target UTC hour 0-23 (default: 15)",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Optional maximum number of extracted target events to process",
+    )
+    return parser.parse_args(argv)
+
+
 if __name__ == "__main__":
-    # Test with 2024-01-01 15:00 UTC (1 hour of real GH Archive data)
-    test_date = datetime.date(2024, 1, 1)
-    test_hour = 15
-    run_verification(test_date, test_hour)
+    args = parse_args()
+    run_verification(args.date, args.hour, limit_events=args.limit)
