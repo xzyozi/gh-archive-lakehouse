@@ -34,11 +34,11 @@ related_documents:
 
 - **本書の正本範囲**: `module_behavior`。対象選定、API 取得、書き込み手順、エラー処理、DAG 上の位置。
 - **本書が正本としないもの**: `repo_metadata` / `dim_repositories` のスキーマは `DS-001`、DAG 全体の構成とリトライ方針は `DD-004`、非機能要件（NFR-004 / NFR-005）は `BD-001` を正本とする。
-- **実装の正本（予定）**: `src/octopulse/enrichment/`、`airflow/dags/gh_stream_ingest.py`。
+- **実装の正本**: `src/octopulse/enrichment/`、`airflow/dags/gh_stream_ingest.py`。
 
 ### 1.3 決定状況
 
-本書は Issue #38 の壁打ちの結果を反映する。下表の項目はすべて確定済みである（Issue #38 のコメントに経緯を記録している）。実装は未着手のため、動作は未検証である。
+本書は Issue #38 の壁打ちの結果を反映する。下表の項目はすべて確定済みであり、実装済みである（`src/octopulse/enrichment/`、単体テスト済み）。実 API / BigQuery での E2E 検証状況は 8 節を参照。
 
 | 項目              | 状態  | 内容                                                                                                                                                                  |
 | :---------------- | :---: | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -161,12 +161,9 @@ Enrichment は付加情報の取得であり、Mart の中核の計算（Attenti
 - 実現方法は、dbt のタスクの `trigger_rule` で行う。Bronze のロードが失敗した場合に dbt が動かないよう、条件の組み立てを静的テストで固定する。
 - 補完が長く失敗し続けても気づけるよう、Mart の未補完の割合を後から確認する（Issue #39 の確認項目）。
 
-### 6.4 既知の制約
-`repo_name` が主キーのため、リポジトリの改名後は別のリポジトリとして扱われる。`repo_id` を主キーにする変更は対象外とする。
-
 ---
 
-## 7. dbt への影響（実装時に反映する）
+## 7. dbt への影響（実装済み）
 
 - `repo_metadata` を `sources.yml` に追加する（`<prefix>_silver.repo_metadata`）。
 - `dim_repositories` を、`repo_metadata` を LEFT JOIN する構成に変更する。`repo_created_at` は `repo_metadata` の値を優先し、無ければ `CreateEvent` 由来の累積値を使う。
@@ -177,7 +174,7 @@ Enrichment は付加情報の取得であり、Mart の中核の計算（Attenti
 
 ## 8. 未検証・範囲外
 
-- 実装は未着手。本書は設計であり、動作は未検証。
+- 単体テスト・契約テストは実装済み。実 API / BigQuery 環境での E2E 動作は未検証。
 - 実 API でのレスポンス形式、`rateLimit.cost` の実測、1 クエリあたりの最適な件数は未確認。
 - 上位 200 件のカバレッジが十分かは Issue #39 で検証する。
 - Terraform での `repo_metadata` / `stg_repo_metadata` の作成は、実装時に決める。
