@@ -42,8 +42,14 @@ python3 -m http.server -d site 8000
 }
 ```
 
-## GitHub Pages 有効化手順
+## GitHub Pages 有効化・日次自動更新手順
 
 1. リポジトリの **Settings → Pages** を開く
 2. **Source** を **GitHub Actions** に設定する
 3. `main` ブランチへ `site/**` の変更をマージすると、`.github/workflows/deploy-pages.yml` が自動デプロイする
+4. 日次自動更新（毎日 `04:00 UTC` / `13:00 JST`）を実データ（BigQuery）に切り替える場合は、**Settings → Secrets and variables → Actions → Variables** に以下を設定する（未設定時はサンプルスナップショットへ自動フォールバックし、リポジトリへの自動コミットは行わない）:
+   - `GCP_PROJECT_ID`（必須）
+   - `GCP_WIF_PROVIDER`（必須: Workload Identity Federation プロバイダ名）
+   - `GCP_SERVICE_ACCOUNT`（必須: BigQuery 読取権限を持つサービスアカウント）
+   - `GCP_DATASET_PREFIX`（任意: 既定 `octopulse`）
+   - `PAGES_EXPORT_DAYS`（任意: 既定 `14`）
