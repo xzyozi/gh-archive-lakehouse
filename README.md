@@ -64,7 +64,9 @@ flowchart TD
   * Payload projection reduces the daily output from about 7.5GB to **about 135MB**.
   * BigQuery storage stays under 10GB by expiring partitions automatically: Bronze after 30 days, Silver after 90 days.
 * **In-flight streaming with zero disk I/O (NFR-003)**:
-  * Data is decompressed, extracted, and projected in memory and uploaded directly to GCS, without filling the Airflow container's local disk (measured: 4.48MB RAM, 0 bytes written to disk).
+  * Data is decompressed, extracted, and projected in memory and uploaded directly to GCS, without filling the Airflow container's local disk (0 bytes written to disk). The `4.48MB RAM` value is a single-hour stream-extraction benchmark; during daily uploads, `_collect_hour_lines()` buffers one hour of projected JSONL lines in memory (`list[str]`) before writing so that hour-level retries never leave partial or duplicated rows, so peak memory varies with hourly event volume.
+* **Enrichment failure isolation**:
+  * `verify_bronze_before_dbt` (`TriggerRule.ALL_DONE`) allows dbt to proceed when Enrichment fails as long as the Bronze load succeeded, while the overall DAG Run is still marked `failed` so failures remain visible for operations.
 * **Keyless authentication (NFR-002)**:
   * No static service account JSON keys are issued. GitHub Actions uses Workload Identity Federation (WIF), and local runs mount ADC credentials.
 
@@ -80,7 +82,7 @@ flowchart TD
 | **Modeling**       | dbt medallion models (staging, Silver star schema, Gold mart)                    | [`dbt/`](dbt/)                                                         | [`DS-001`](docs/design/DS-001_データ構造仕様書.md)                                                                                                              |
 | **Enrichment**     | Fetches repository metadata via GitHub GraphQL and upserts it into Silver        | [`src/octopulse/enrichment/`](src/octopulse/enrichment/)               | [`DD-002`](docs/design/DD-002_Enrichment詳細設計書.md)                                                                                                          |
 | **Orchestration**  | Daily Airflow DAG that runs ingestion, enrichment, and dbt via Astronomer Cosmos | [`airflow/`](airflow/)                                                 | [`DD-004`](docs/design/DD-004_オーケストレーション詳細設計書.md)                                                                                                |
-| **BI**             | Looker Studio dashboard on an extract data source of `mart_oss_quadrant`         | Looker Studio                                                          | [`BD-001`](docs/design/BD-001_基本設計書.md)                                                                                                                    |
+| **BI**             | Looker Studio dashboard and GitHub Pages static snapshot of `mart_oss_quadrant`  | [GitHub Pages](https://xzyozi.github.io/gh-archive-lakehouse/), [`site/`](site/) | [`BD-001`](docs/design/BD-001_基本設計書.md)                                                                                                                    |
 | **Verification**   | Scripts that check ingestion and modeling against real data                      | [`scripts/`](scripts/), [`tests/`](tests/)                             | [`TEST-001`](docs/test/TEST-001_Ingestionストリーミング実データ検証報告書.md) to [`TEST-003`](docs/test/TEST-003_Bronzeフラット形式出力の実データ検証報告書.md) |
 
 Work items and progress are tracked in [GitHub Issues](https://github.com/xzyozi/gh-archive-lakehouse/issues).

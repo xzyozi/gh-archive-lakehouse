@@ -64,7 +64,9 @@ flowchart TD
   * ペイロード射影により日次出力量を約 7.5GB から **約 135MB** へ圧縮。
   * BigQuery ストレージは Bronze 30日 / Silver 90日のパーティション自動破棄で 10GB 以内を維持。
 * **ディスク I/O ゼロのインフライトストリーミング (NFR-003)**:
-  * Airflow コンテナのローカルディスクを圧迫せず、メモリ上で解凍・抽出・射影して直接 GCS へアップロード（実測: RAM 4.48MB、ディスク書込 0 bytes）。
+  * Airflow コンテナのローカルディスクを圧迫せず、メモリ上で解凍・抽出・射影して直接 GCS へアップロード（ディスク書込 0 bytes）。`RAM 4.48MB` は単一時間のストリーム抽出ベンチマーク計測値です。日次アップロード時は時間単位リトライによる重複・部分書き込みを防ぐため、`_collect_hour_lines()` が 1 時間分の射影済み JSONL（`list[str]`）をメモリに保持してから書き込むため、ピーク時間帯のメモリ使用量はイベント件数に応じて変動します。
+* **Enrichment 失敗時の分離運用**:
+  * `verify_bronze_before_dbt`（`TriggerRule.ALL_DONE`）により、Enrichment が失敗しても Bronze ロードが成功していれば dbt は続行します。ただし運用上エラーを見逃さないよう、DAG Run 自体は `failed` 扱いとなります。
 * **キーレス認証 (NFR-002)**:
   * サービスアカウントの固定 JSON キーを一切発行せず、GitHub Actions は Workload Identity Federation (WIF)、ローカルは ADC マウントで運用。
 
@@ -80,7 +82,7 @@ flowchart TD
 | **モデリング** | dbt によるメダリオンモデル（staging、Silver スタースキーマ、Gold マート） | [`dbt/`](dbt/) | [`DS-001`](docs/design/DS-001_データ構造仕様書.md) |
 | **Enrichment** | GitHub GraphQL でリポジトリメタデータを取得し、Silver へ Upsert | [`src/octopulse/enrichment/`](src/octopulse/enrichment/) | [`DD-002`](docs/design/DD-002_Enrichment詳細設計書.md) |
 | **オーケストレーション** | Ingestion、Enrichment、Astronomer Cosmos 経由の dbt を実行する日次 Airflow DAG | [`airflow/`](airflow/) | [`DD-004`](docs/design/DD-004_オーケストレーション詳細設計書.md) |
-| **BI** | `mart_oss_quadrant` の抽出データソースを使う Looker Studio ダッシュボード | Looker Studio | [`BD-001`](docs/design/BD-001_基本設計書.md) |
+| **BI** | `mart_oss_quadrant` の Looker Studio ダッシュボードおよび GitHub Pages 静的レポート | [GitHub Pages](https://xzyozi.github.io/gh-archive-lakehouse/), [`site/`](site/) | [`BD-001`](docs/design/BD-001_基本設計書.md) |
 | **検証** | Ingestion とモデリングを実データで確認するスクリプトとテスト | [`scripts/`](scripts/), [`tests/`](tests/) | [`TEST-001`](docs/test/TEST-001_Ingestionストリーミング実データ検証報告書.md)〜[`TEST-003`](docs/test/TEST-003_Bronzeフラット形式出力の実データ検証報告書.md) |
 
 作業項目と進捗は [GitHub Issues](https://github.com/xzyozi/gh-archive-lakehouse/issues) で管理します。
