@@ -6,11 +6,13 @@ on:
     paths:
       - "docs/**/*.md"
       - "README.md"
+      - "README.ja.md"
   pull_request:
     branches: [main, develop]
     paths:
       - "docs/**/*.md"
       - "README.md"
+      - "README.ja.md"
   workflow_dispatch:
 
 permissions:

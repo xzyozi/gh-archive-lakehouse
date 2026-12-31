@@ -30,7 +30,7 @@ Linux Foundation 傘下の「CHAOSS」標準に準拠した 2軸パーセンタ�
 * **出力先データセット**: `macros/generate_schema_name.sql` が、カスタムスキーマを `<GCP_DATASET_PREFIX>_<schema>` としてそのまま出力先にします。Terraform が作成する `<prefix>_bronze` / `<prefix>_silver` / `<prefix>_gold` と一致します。
 * **Staging の配置**: `stg_github_events`（view）は Bronze の実テーブルと同名のため、Bronze ではなく Silver データセット（`<prefix>_silver`）に作成します。
 * **再処理範囲**: インクリメンタル実行は直近 `lookback_days`（既定 3 日）を再処理します。backfill は `dbt run --vars '{lookback_days: 30}'` のように上書きします。
-* **未充填の列**: `dim_repositories` の `primary_language` / `topics` / `description` / `total_stars` / `total_forks` は、本 Issue のスコープでは Enrichment 未実装のため NULL（`topics` は空配列）です。
+* **メタデータ補完列**: `dim_repositories` の `primary_language` / `topics` / `description` / `total_stars` / `total_forks` は、Airflow の Enrichment（`DD-002`）が更新する `silver.repo_metadata` から `LEFT JOIN` で補完されます。未補完リポジトリでは NULL（`topics` は空配列）となります。
 
 * **Airflow からの実行**: `airflow/dags/gh_stream_ingest.py` の `DbtTaskGroup`（Astronomer Cosmos）が、Bronze ロードの後に本プロジェクトを実行します。論理日付 `ds` が `run_date` として渡されます。制御仕様は [`DD-004`](../docs/design/DD-004_オーケストレーション詳細設計書.md) を参照してください。
 
