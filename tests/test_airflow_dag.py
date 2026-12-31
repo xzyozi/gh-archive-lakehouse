@@ -197,3 +197,97 @@ def test_compose_passes_dataset_prefix_and_writable_dbt_paths() -> None:
     assert "AIRFLOW_CONN_GOOGLE_CLOUD_DEFAULT:" in compose
     assert "DBT_TARGET_PATH: /tmp/dbt_target" in compose
     assert "DBT_LOG_PATH: /tmp/dbt_logs" in compose
+
+
+# ---------------------------------------------------------------------------
+# Issue #60: DAG 関数分岐の軽量単体テスト（apache-airflow 未導入環境でも実行可能）
+# ---------------------------------------------------------------------------
+
+
+def _load_dag_function(name: str, extra_globals: dict[str, object] | None = None):
+    """AST から指定関数定義のみを抽出して実行可能な callable として読み込む。"""
+    import os
+
+    tree = ast.parse(DAG_FILE.read_text(encoding="utf-8"))
+    func_node = next(
+        node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == name
+    )
+    module = ast.Module(body=[func_node], type_ignores=[])
+    ns: dict[str, object] = {
+        "datetime": datetime,
+        "os": os,
+        "GCS_BUCKET_NAME": "octopulse-lakehouse",
+        "GCP_PROJECT_ID": "test-proj",
+        "DATASET_PREFIX": "octopulse",
+    }
+    if extra_globals:
+        ns.update(extra_globals)
+    exec(compile(module, str(DAG_FILE), "exec"), ns)
+    return ns[name]
+
+
+def test_execute_daily_ingestion_raises_on_partial_success() -> None:
+    """Issue #60: PARTIAL_SUCCESS 時に RuntimeError を送出し、SUCCESS では dict を返すこと。"""
+    import sys
+    import types
+
+    import pytest
+
+    from octopulse.ingestion.gcs_uploader import IngestionSummaryDTO
+
+    fn = _load_dag_function("execute_daily_ingestion")
+
+    fake_mod = types.ModuleType("octopulse.ingestion.gcs_uploader")
+    state = {"status": "PARTIAL_SUCCESS", "failed_hours": [23]}
+
+    def _fake_run(target_date: datetime.date, gcs_bucket_name: str) -> IngestionSummaryDTO:
+        return IngestionSummaryDTO(
+            target_date=target_date,
+            gcs_uri=f"gs://{gcs_bucket_name}/raw/x.jsonl",
+            total_events_extracted=10,
+            total_bytes_uploaded=100,
+            processed_hours=[0],
+            failed_hours=list(state["failed_hours"]),  # type: ignore[arg-type]
+            status=str(state["status"]),
+            skipped_events=0,
+        )
+
+    fake_mod.run_daily_ingestion = _fake_run  # type: ignore[attr-defined]
+    prev = sys.modules.get("octopulse.ingestion.gcs_uploader")
+    sys.modules["octopulse.ingestion.gcs_uploader"] = fake_mod
+    try:
+        with pytest.raises(RuntimeError, match="PARTIAL_SUCCESS"):
+            fn("2026-11-01")  # type: ignore[operator]
+
+        state["status"] = "SUCCESS"
+        state["failed_hours"] = []
+        result = fn("2026-11-01")  # type: ignore[operator]
+        assert result["status"] == "SUCCESS"
+        assert result["target_date"] == "2026-11-01"
+    finally:
+        if prev is None:
+            sys.modules.pop("octopulse.ingestion.gcs_uploader", None)
+        else:
+            sys.modules["octopulse.ingestion.gcs_uploader"] = prev
+
+
+def test_check_bronze_load_succeeded_branches() -> None:
+    """Issue #60: check_bronze_load_succeeded の分岐が正しく評価されること。"""
+    import types
+
+    fn = _load_dag_function("check_bronze_load_succeeded")
+
+    assert fn() is False  # type: ignore[operator]
+
+    missing_ti_run = types.SimpleNamespace(get_task_instance=lambda _tid: None)
+    assert fn(dag_run=missing_ti_run) is False  # type: ignore[operator]
+
+    failed_run = types.SimpleNamespace(
+        get_task_instance=lambda _tid: types.SimpleNamespace(state="failed")
+    )
+    assert fn(dag_run=failed_run) is False  # type: ignore[operator]
+
+    success_run = types.SimpleNamespace(
+        get_task_instance=lambda _tid: types.SimpleNamespace(state="success")
+    )
+    assert fn(dag_run=success_run) is True  # type: ignore[operator]

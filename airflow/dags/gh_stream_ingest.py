@@ -89,16 +89,28 @@ def execute_daily_enrichment(ds: str, **context: Any) -> dict[str, Any]:
 
     Never returns or logs GITHUB_TOKEN.
     """
+    from airflow.exceptions import AirflowFailException
+
+    from octopulse.enrichment.graphql_client import EnrichmentConfigError, EnrichmentFatalError
     from octopulse.enrichment.pipeline import run_daily_enrichment
 
     target_date = datetime.date.fromisoformat(ds)
 
-    summary = run_daily_enrichment(
-        target_date=target_date,
-        gcs_bucket_name=GCS_BUCKET_NAME,
-        project_id=GCP_PROJECT_ID,
-        dataset_prefix=DATASET_PREFIX,
-    )
+    try:
+        summary = run_daily_enrichment(
+            target_date=target_date,
+            gcs_bucket_name=GCS_BUCKET_NAME,
+            project_id=GCP_PROJECT_ID,
+            dataset_prefix=DATASET_PREFIX,
+        )
+    except EnrichmentConfigError as exc:
+        # Permanent configuration error (e.g. missing GITHUB_TOKEN/GCP_PROJECT_ID): fail fast without retries.
+        raise AirflowFailException(str(exc)) from exc
+    except EnrichmentFatalError as exc:
+        if not exc.retryable:
+            # Permanent auth/permission failure (401/non-rate-limit 403): fail fast without retries.
+            raise AirflowFailException(str(exc)) from exc
+        raise
 
     return {
         "target_date": summary.target_date.isoformat(),
